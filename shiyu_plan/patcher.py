@@ -144,7 +144,7 @@ def _notify_takeover_success(
 ) -> None:
     """插件接管配队成功通知。"""
     lines = [
-        "【人工|智能防卫战配队】第 5 关接管配队成功",
+        "【人工智能防卫战配队】第 5 关接管配队成功",
         f"期数：第 {resolved.label} 期（{resolved.range_text()}）",
     ]
     for target, team_idx, source in picked:
@@ -163,7 +163,7 @@ def _notify_takeover_fallback(
 ) -> None:
     """插件未配出队伍，回落到原版智能配队通知。"""
     lines = [
-        "【人工|智能防卫战配队】第 5 关未配出，已回落原版智能配队",
+        "【人工智能防卫战配队】第 5 关未配出，已回落原版智能配队",
         f"回落原因：{reason}",
     ]
     if resolved is not None:

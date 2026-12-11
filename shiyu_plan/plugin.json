@@ -2,8 +2,8 @@
   "id": "shiyu_plan",
   "name": "人工智能防卫战配队",
   "summary": "接管防卫战第五间智能配队，内置碳基模型实现精准匹配，匹配失败回落原版配队，并支持第五间未打满s重新挑战。作者游戏理解有限，内置编辑器，推荐访问https://zzz.nanoka.cc/shiyu ，查阅未来信息自行修改配置，更个性化的配队。因插件特性，请及时更新。作者已测试过多个账号，欢迎反馈。",
-  "version": "0.1.3",
-  "versionCode": 4,
+  "version": "0.1.4",
+  "versionCode": 5,
   "author": {
     "name": "kinggod899",
     "url": "https://github.com/kinggod899"

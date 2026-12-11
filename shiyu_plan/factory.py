@@ -24,7 +24,7 @@ def _try_install() -> None:
     try:
         patcher.install()
     except Exception:
-        log.warning("人工|智能防卫战配队 补丁安装失败，本次运行走原版配队", exc_info=True)
+        log.warning("人工智能防卫战配队 补丁安装失败，本次运行走原版配队", exc_info=True)
 
 
 class ShiyuPlanFactory(ApplicationFactory):

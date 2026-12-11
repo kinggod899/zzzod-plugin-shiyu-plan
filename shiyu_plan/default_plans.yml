@@ -23,6 +23,10 @@ periods:
       - banyue
     - agents:
       - phoenix
+    - agents:
+      - evelyn_chevalier
+    - agents:
+      - soldier_0_anby
   - room: 2
     teams:
     - agents:
@@ -37,6 +41,10 @@ periods:
       - burnice_white
     - agents:
       - aria
+    - agents:
+      - evelyn_chevalier
+    - agents:
+      - orphie
   - room: 3
     teams:
     - agents:
@@ -46,11 +54,21 @@ periods:
     - agents:
       - hoshimi_miyabi
     - agents:
-      - ellen
+      - pyrois_wise
+    - agents:
+      - yidhari
     - agents:
       - promeia
     - agents:
-      - yidhari
+      - ellen
+    - agents:
+      - evelyn_chevalier
+    - agents:
+      - cissia
+    - agents:
+      - soldier_0_anby
+    - agents:
+      - seed
 - start: '2026-12-26'
   end: '2027-01-08'
   note: ''

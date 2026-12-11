@@ -1,0 +1,165 @@
+version: 3
+base_date: '2026-12-27'
+period_days: 14
+cycle_length: 4
+periods:
+- start: '2026-12-11'
+  end: '2026-12-25'
+  note: ''
+  rooms:
+  - room: 1
+    teams:
+    - agents:
+      - sunbringer
+    - agents:
+      - claret
+    - agents:
+      - yeshunguang
+    - agents:
+      - starlight_billy_kid
+    - agents:
+      - kafka
+    - agents:
+      - banyue
+    - agents:
+      - phoenix
+  - room: 2
+    teams:
+    - agents:
+      - phoenix
+    - agents:
+      - remielle
+    - agents:
+      - jane_doe
+    - agents:
+      - yixuan
+    - agents:
+      - burnice_white
+    - agents:
+      - aria
+  - room: 3
+    teams:
+    - agents:
+      - severian
+    - agents:
+      - yeshunguang
+    - agents:
+      - hoshimi_miyabi
+    - agents:
+      - ellen
+    - agents:
+      - promeia
+    - agents:
+      - yidhari
+- start: '2026-12-26'
+  end: '2027-01-08'
+  note: ''
+  rooms:
+  - room: 1
+    teams:
+    - agents:
+      - kafka
+    - agents:
+      - remielle
+    - agents:
+      - hoshimi_miyabi
+    - agents:
+      - yeshunguang
+    - agents:
+      - promeia
+    - agents:
+      - phoenix
+    - agents:
+      - vivian
+    - agents:
+      - burnice_white
+  - room: 2
+    teams:
+    - agents:
+      - sunbringer
+    - agents:
+      - claret
+    - agents:
+      - yeshunguang
+    - agents:
+      - remielle
+    - agents:
+      - yixuan
+    - agents:
+      - banyue
+    - agents:
+      - evelyn_chevalier
+    - agents:
+      - phoenix
+    - agents:
+      - burnice_white
+  - room: 3
+    teams:
+    - agents:
+      - yixuan
+    - agents:
+      - starlight_billy_kid
+    - agents:
+      - yidhari
+    - agents:
+      - banyue
+    - agents:
+      - manato
+    - agents:
+      - yeshunguang
+    - agents:
+      - severian
+    - agents:
+      - pyrois_wise
+- start: '2027-01-09'
+  end: '2027-01-22'
+  note: ''
+  rooms:
+  - room: 1
+    teams:
+    - agents:
+      - sunbringer
+    - agents:
+      - claret
+    - agents:
+      - yeshunguang
+    - agents:
+      - remielle
+    - agents:
+      - yixuan
+  - room: 2
+    teams:
+    - agents:
+      - kafka
+    - agents:
+      - remielle
+    - agents:
+      - hoshimi_miyabi
+    - agents:
+      - velina
+    - agents:
+      - yeshunguang
+    - agents:
+      - promeia
+    - agents:
+      - burnice_white
+    - agents:
+      - yanagi
+    - agents:
+      - vivian
+  - room: 3
+    teams:
+    - agents:
+      - severian
+    - agents:
+      - remielle
+    - agents:
+      - yeshunguang
+    - agents:
+      - yixuan
+    - agents:
+      - hoshimi_miyabi
+    - agents:
+      - sunna
+    - agents:
+      - lucia

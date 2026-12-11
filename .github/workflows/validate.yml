@@ -1,0 +1,16 @@
+name: Validate Plugin
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    # 模板仓库本身只是示例，不需要校验
+    if: github.repository != 'OneDragon-Anyone/plugin-template'
+    uses: OneDragon-Anyone/plugin-tools/.github/workflows/reusable-validate.yml@v1

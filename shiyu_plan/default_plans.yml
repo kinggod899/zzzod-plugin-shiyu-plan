@@ -14,6 +14,8 @@ periods:
     - agents:
       - claret
     - agents:
+      - yixuan
+    - agents:
       - yeshunguang
     - agents:
       - starlight_billy_kid
@@ -52,6 +54,8 @@ periods:
     - agents:
       - yeshunguang
     - agents:
+      - yixuan
+    - agents:
       - hoshimi_miyabi
     - agents:
       - pyrois_wise
@@ -81,6 +85,8 @@ periods:
       - remielle
     - agents:
       - hoshimi_miyabi
+    - agents:
+      - yixuan
     - agents:
       - yeshunguang
     - agents:
@@ -145,6 +151,8 @@ periods:
       - remielle
     - agents:
       - yixuan
+    - agents:
+      - hoshimi_miyabi
   - room: 2
     teams:
     - agents:

@@ -395,8 +395,87 @@ def _find_pending_retry_room(app: Any) -> int | None:
     return None
 
 
+def _find_node5_point(ctx: Any, screen: MatLike) -> Point | None:
+    """在「式舆防卫战」选关主界面定位第五间按钮中心（兼容已通关后的蓝/黄徽章态）。"""
+    area = ctx.screen_loader.get_area("式舆防卫战", "节点-05")
+    sub = cv2_utils.crop_image_only(screen, area.rect)
+    if sub.size == 0:
+        return None
+
+    exact = ctx.tm.match_template(
+        sub,
+        area.template_sub_dir,
+        area.template_id,
+        threshold=area.template_match_threshold,
+    )
+    if exact.max is not None:
+        c = exact.max.center
+        return Point(c.x + area.rect.x1, c.y + area.rect.y1)
+
+    relaxed = ctx.tm.match_template(
+        sub,
+        area.template_sub_dir,
+        area.template_id,
+        threshold=0.52,
+        only_best=False,
+    )
+    tm_hits = sorted(relaxed, key=lambda m: m.confidence, reverse=True)
+
+    ocr_map = ctx.ocr.crop_and_run_ocr(screen, area.rect)
+    expulsion_mr = None
+    num05_mr = None
+    for word, mr_list in ocr_map.items():
+        if mr_list is None or mr_list.max is None:
+            continue
+        clean = str_utils.remove_whitespace(word).upper()
+        if str_utils.find_by_lcs("EXPULSION", clean, percent=0.7):
+            expulsion_mr = mr_list.max
+            break
+        if clean == "05" and num05_mr is None:
+            num05_mr = mr_list.max
+
+    if expulsion_mr is not None:
+        exp_x = expulsion_mr.center.x + area.rect.x1
+        for hit in tm_hits:
+            hit_x = hit.center.x + area.rect.x1
+            if abs(hit_x - exp_x) <= 80:
+                return Point(hit_x, hit.center.y + area.rect.y1)
+        return Point(exp_x, expulsion_mr.center.y + area.rect.y1 + 70)
+
+    if num05_mr is not None:
+        return Point(num05_mr.center.x + area.rect.x1, num05_mr.center.y + area.rect.y1)
+
+    if tm_hits:
+        best = tm_hits[0]
+        second_conf = tm_hits[1].confidence if len(tm_hits) > 1 else 0.0
+        if best.confidence >= 0.55 and (best.confidence - second_conf >= 0.08 or len(tm_hits) == 1):
+            return Point(best.center.x + area.rect.x1, best.center.y + area.rect.y1)
+
+    return None
+
+
+def _seek_and_enter_node5(app: Any) -> Any:
+    """测试模式下强制点击「节点-05」进入第五间。"""
+    app.current_node_idx = 5
+    app.current_room_idx = 0
+    app.room_teams = []
+    pt = _find_node5_point(app.ctx, app.last_screenshot)
+    if pt is not None:
+        app.ctx.controller.click(pt)
+        app._shiyu_plan_test_seeking_node5 = False
+        app._shiyu_plan_test_replayed_node5 = True
+        log.info("测试模式：点击节点-05 (%d, %d) 进入第五间重置重打", pt.x, pt.y)
+        return app.round_success("节点-05", wait=1)
+
+    region = app.ctx.screen_loader.get_area("式舆防卫战", "节点区域")
+    start_point = region.rect.center
+    end_point = start_point + Point(-300, 0)
+    app.ctx.controller.drag_to(start=start_point, end=end_point)
+    return app.round_retry("未找到 节点-05", wait=1)
+
+
 def _patch_room_retry() -> bool:
-    """安装第五间任意一路未达 S 自动重打补丁；重复调用不会重复包装。"""
+    """安装第五间任意一路未达 S 自动重打与测试模式重进补丁；重复调用不会重复包装。"""
     from zzz_od.application.shiyu_defense.shiyu_defense_app import (
         MULTI_ROOM_NODES,
         ShiyuDefenseApp,
@@ -404,6 +483,30 @@ def _patch_room_retry() -> bool:
 
     if getattr(ShiyuDefenseApp, RETRY_PATCH_MARK_ATTR, False):
         return False
+
+    def make_choose_node_idx(orig: Callable[..., Any]) -> Callable[..., Any]:
+        def wrapped(self: Any) -> Any:
+            settings = load_settings()
+            if settings.test_mode_replay_node5 and not getattr(
+                self, "_shiyu_plan_test_replayed_node5", False
+            ):
+                if getattr(self, "_shiyu_plan_test_seeking_node5", False):
+                    return _seek_and_enter_node5(self)
+                result = orig(self)
+                if getattr(result, "status", None) == self.STATUS_ALL_FINISHED:
+                    on_main = self.round_by_find_area(
+                        self.last_screenshot, "式舆防卫战", "战报",
+                    )
+                    if on_main.is_success:
+                        self._shiyu_plan_test_seeking_node5 = True
+                        log.info(
+                            "测试模式已开启：识别到已全部通关，接管流程改由第五间重置重打一轮",
+                        )
+                        return _seek_and_enter_node5(self)
+                return result
+            return orig(self)
+
+        return wrapped
 
     def make_check_weakness(orig: Callable[..., Any]) -> Callable[..., Any]:
         def wrapped(self: Any) -> Any:
@@ -583,6 +686,10 @@ def _patch_room_retry() -> bool:
 
         return wrapped
 
+    _wrap_operation_node(
+        ShiyuDefenseApp, "choose_node_idx", make_choose_node_idx,
+        min_retry_times=8,
+    )
     _wrap_operation_node(ShiyuDefenseApp, "check_weakness", make_check_weakness)
     _wrap_operation_node(ShiyuDefenseApp, "multi_room_select", make_multi_room_select)
     _wrap_operation_node(

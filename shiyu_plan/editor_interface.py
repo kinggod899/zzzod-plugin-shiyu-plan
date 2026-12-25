@@ -30,6 +30,7 @@ from qfluentwidgets import (
     PushButton,
     SpinBox,
     StrongBodyLabel,
+    SwitchButton,
 )
 
 from one_dragon.utils.log_utils import log
@@ -49,11 +50,14 @@ from .plan_store import (
     PluginSettings,
     RoomPlan,
     TeamPlan,
+    current_game_day,
     get_default_file,
     get_user_file,
+    is_friday,
     load_default_book,
     load_settings,
     load_user_book,
+    period_end_for_start,
     save_book,
     save_settings,
 )
@@ -382,11 +386,11 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(8)
 
-        layout.addWidget(StrongBodyLabel("未达 S 自动重打"))
+        layout.addWidget(StrongBodyLabel("运行与测试选项"))
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(BodyLabel("单间最多重打次数"))
+        row.addWidget(BodyLabel("未达 S 单间最多重打"))
         self.retry_spin = SpinBox()
         self.retry_spin.setRange(0, MAX_ROOM_RETRY_COUNT)
         self.retry_spin.setSuffix(" 次")
@@ -402,15 +406,47 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
             "0 表示关闭；大于 0 时，打完三间回到「三间选择」若任意一路评价不是 S，"
             "会自动选中该间 → 下一步 → 开始挑战重打，直到全 S 或该间达到重打上限。"
         ))
+
+        test_row = QHBoxLayout()
+        test_row.setSpacing(8)
+        test_row.addWidget(BodyLabel("测试模式（已通关仍重置重打第五间）"))
+        self.test_mode_switch = SwitchButton()
+        self.test_mode_switch.checkedChanged.connect(self._on_test_mode_changed)
+        test_row.addWidget(self.test_mode_switch)
+        self.test_mode_status_label = CaptionLabel("")
+        test_row.addWidget(self.test_mode_status_label)
+        test_row.addStretch(1)
+        layout.addLayout(test_row)
+
+        layout.addWidget(CaptionLabel(
+            "默认关闭（识别到 5/5 已全通关直接领奖）；开启后就算已打过第五间，仍会点进第五间重置队伍并打一轮。"
+        ))
         return card
 
+    def _save_current_settings(self) -> None:
+        save_settings(PluginSettings(
+            room_retry_count=self.retry_spin.value(),
+            test_mode_replay_node5=self.test_mode_switch.isChecked(),
+        ))
+
     def _on_retry_count_changed(self, value: int) -> None:
-        save_settings(PluginSettings(room_retry_count=value))
+        self._save_current_settings()
         self._update_retry_status_label(value)
+
+    def _on_test_mode_changed(self, checked: bool) -> None:
+        self._save_current_settings()
+        self._update_test_mode_status_label(checked)
 
     def _update_retry_status_label(self, value: int) -> None:
         self.retry_status_label.setText(
             "· 已关闭（不重打）" if value <= 0 else f"· 已启用（单间最多重打 {value} 次，已自动保存）"
+        )
+
+    def _update_test_mode_status_label(self, checked: bool) -> None:
+        self.test_mode_status_label.setText(
+            "· 已开启（5/5 仍点进第五间重置重打一次，已自动保存）"
+            if checked
+            else "· 已关闭（正常按进度领奖）"
         )
 
     def _build_period_card(self) -> CardWidget:
@@ -448,15 +484,17 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
 
         edit_row = QHBoxLayout()
         edit_row.setSpacing(8)
-        edit_row.addWidget(CaptionLabel("起始"))
+        edit_row.addWidget(CaptionLabel("起始（周五）"))
         self.start_input = LineEdit()
-        self.start_input.setPlaceholderText("yyyy-MM-dd")
-        self.start_input.setFixedWidth(115)
+        self.start_input.setPlaceholderText("yyyy-MM-dd（周五）")
+        self.start_input.setFixedWidth(120)
+        self.start_input.textChanged.connect(self._on_start_text_changed)
         edit_row.addWidget(self.start_input)
-        edit_row.addWidget(CaptionLabel("结束（含当天）"))
+        edit_row.addWidget(CaptionLabel("结束（周四）"))
         self.end_input = LineEdit()
-        self.end_input.setPlaceholderText("yyyy-MM-dd")
-        self.end_input.setFixedWidth(115)
+        self.end_input.setPlaceholderText("自动（+13天周四）")
+        self.end_input.setFixedWidth(120)
+        self.end_input.setReadOnly(True)
         edit_row.addWidget(self.end_input)
         self.apply_range_btn = PushButton("应用区间")
         self.apply_range_btn.clicked.connect(self._on_apply_range)
@@ -467,7 +505,7 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
         layout.addLayout(edit_row)
 
         layout.addWidget(CaptionLabel(
-            "删掉某一期后，那一天会自动回落到默认配置或原版自动配队。"
+            "每期固定为周五开始至两周后周四（共 14 天）；删掉某一期后，那一天会自动回落到默认配置或原版自动配队。"
         ))
         return card
 
@@ -482,7 +520,7 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
             merged[period.start_date] = (period, True)
         rows = sorted(merged.items(), key=lambda item: item[0])
 
-        today = date.today()
+        today = current_game_day()
         self.period_list.blockSignals(True)
         self.period_list.clear()
         for start, (period, is_user) in rows:
@@ -519,7 +557,7 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
         return [item for _start, item in sorted(merged.items(), key=lambda x: x[0])]
 
     def _update_today_label(self) -> None:
-        today = date.today()
+        today = current_game_day()
         user_hit = self.user_book.find_period(today)
         default_hit = self.default_book.find_period(today)
         hit = user_hit or default_hit
@@ -652,8 +690,17 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
         self._current_idx = min(self._current_idx, len(self._merged_rows()) - 1)
         self._refresh_period_list()
 
+    def _on_start_text_changed(self, text: str) -> None:
+        """起始日期为合法周五时，实时同步预览两周后周四结束日。"""
+        try:
+            start_dt = date.fromisoformat(text.strip())
+        except ValueError:
+            return
+        if is_friday(start_dt):
+            self.end_input.setText(period_end_for_start(start_dt).isoformat())
+
     def _on_apply_range(self) -> None:
-        """把界面上的起止日期应用到当前这一期。"""
+        """把界面上的起止日期应用到当前这一期（强制周五开始、14 天）。"""
         rows = self._merged_rows()
         if self._current_idx < 0 or self._current_idx >= len(rows):
             return
@@ -662,30 +709,25 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
             # 默认期不能改区间；改成在用户配置里覆盖它
             self._user_period(old.start_date, create=True)
         start_text = self.start_input.text().strip()
-        end_text = self.end_input.text().strip()
         try:
             new_start = date.fromisoformat(start_text)
         except ValueError:
             self.toast("起始日期格式应为 yyyy-MM-dd")
             return
-        if end_text:
-            try:
-                new_end = date.fromisoformat(end_text)
-            except ValueError:
-                self.toast("结束日期格式应为 yyyy-MM-dd")
-                return
-            if new_end < new_start:
-                self.toast("结束日期不能早于起始日期")
-                return
+        if not is_friday(new_start):
+            self.toast("起始日期必须是周五（每期固定周五至两周后周四，共 14 天）")
+            return
+        end_text = period_end_for_start(new_start).isoformat()
 
         period = self._user_period(old.start_date, create=True)
         if period is None:
             return
         period.start_date = start_text
         period.end_date = end_text
+        self.end_input.setText(end_text)
         self.user_book.periods.sort(key=lambda item: item.start_date)
         self._refresh_period_list()
-        self.toast("区间已更新，记得点保存")
+        self.toast(f"区间已更新为 {start_text} ~ {end_text}，记得点保存")
 
     # ─── 保存与载入 ────────────────────────────────────
 
@@ -728,6 +770,10 @@ class ShiyuPlanEditorInterface(VerticalScrollInterface, GroupIdMixin):
         self.retry_spin.setValue(settings.room_retry_count)
         self.retry_spin.blockSignals(False)
         self._update_retry_status_label(settings.room_retry_count)
+        self.test_mode_switch.blockSignals(True)
+        self.test_mode_switch.setChecked(settings.test_mode_replay_node5)
+        self.test_mode_switch.blockSignals(False)
+        self._update_test_mode_status_label(settings.test_mode_replay_node5)
         if self.user_book.period_days <= 0:
             self.user_book.period_days = PERIOD_DAYS
         if self.user_book.cycle_length <= 0:

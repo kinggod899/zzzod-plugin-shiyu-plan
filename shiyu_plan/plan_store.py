@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import yaml
@@ -38,12 +38,40 @@ CURRENT_VERSION = 3
 ROOM_COUNT = 3
 MAX_ROOM_RETRY_COUNT = 10
 
-# 循环编号的锚点：这一天是编号 1 的起点
-BASE_DATE = "2026-12-27"
-# 一期天数
+# 循环编号的锚点：这一天是编号 1 的起点（固定周五）
+BASE_DATE = "2026-12-25"
+# 一期固定天数：周五开始到两周后的周四，共 14 天
 PERIOD_DAYS = 14
+# 固定起始星期：Python date.weekday() 中 4 表示周五
+FRIDAY_WEEKDAY = 4
+# 游戏每日刷新小时（防卫战轮换于周五 04:00 生效，00:00~03:59 仍算前一天即上一期）
+REFRESH_HOUR = 4
 # 几期一轮回
 CYCLE_LENGTH = 4
+
+
+def current_game_day(now: datetime | None = None, refresh_hour: int = REFRESH_HOUR) -> date:
+    """按游戏每日凌晨 4 点换日口径返回当前所属日期。
+
+    例：2026-12-25 03:30 → 2026-12-24（仍用上一期）；04:00 起 → 2026-12-25（切新期）。
+    """
+    dt = now or datetime.now()
+    return (dt - timedelta(hours=refresh_hour)).date()
+
+
+def is_friday(day: date) -> bool:
+    """判断日期是否为周五。"""
+    return day.weekday() == FRIDAY_WEEKDAY
+
+
+def period_end_for_start(start: date) -> date:
+    """根据周五起始日推算两周后的周四结束日（共 14 天，两端均包含）。"""
+    return start + timedelta(days=PERIOD_DAYS - 1)
+
+
+def align_to_friday(day: date) -> date:
+    """把任意日期对齐到其所在周（周五起算）的周五。"""
+    return day - timedelta(days=(day.weekday() - FRIDAY_WEEKDAY) % 7)
 
 
 @dataclass
@@ -88,15 +116,12 @@ class PeriodPlan:
             return None
 
     def end_dt(self, period_days: int = PERIOD_DAYS) -> date | None:
-        if self.end_date:
-            try:
-                return date.fromisoformat(self.end_date)
-            except (ValueError, TypeError):
-                pass
+        """结束日固定为起始日后第 13 天（周五到两周后周四，共 14 天）。"""
         start = self.start_dt()
         if start is None:
             return None
-        return start + timedelta(days=max(period_days, 1) - 1)
+        days = period_days if period_days > 0 else PERIOD_DAYS
+        return start + timedelta(days=days - 1)
 
     def covers(self, day: date, period_days: int = PERIOD_DAYS) -> bool:
         """今天是否落在这一期里（两端都包含）。"""
@@ -138,7 +163,7 @@ class PlanBook:
         区间有重叠时取起始日最晚的那条（更具体的一条优先），
         避免作者补录时新旧区间交叉导致选错。
         """
-        day = today or date.today()
+        day = today or current_game_day()
         hits = [p for p in self.periods if p.covers(day, self.period_days)]
         if len(hits) == 0:
             return None
@@ -160,7 +185,10 @@ class PlanBook:
         return (offset // days) % cycle + 1
 
     def next_start_date(self, ref: PeriodPlan | None = None) -> str:
-        """新增一期的默认起始日：接在最后一期结束的次日。"""
+        """新增一期的默认起始日：固定在最后一期起始日顺延 14 天（周五）。"""
+        anchor = _safe_date(self.base_date) or date.fromisoformat(BASE_DATE)
+        if not is_friday(anchor):
+            anchor = align_to_friday(anchor)
         last = ref
         if last is None and len(self.periods) > 0:
             last = max(
@@ -168,11 +196,24 @@ class PlanBook:
                 key=lambda p: (p.start_dt() or date.min),
             )
         if last is None:
-            return self.base_date or BASE_DATE
-        end = last.end_dt(self.period_days)
-        if end is None:
-            return self.base_date or BASE_DATE
-        return (end + timedelta(days=1)).isoformat()
+            return anchor.isoformat()
+        start = last.start_dt()
+        if start is None:
+            return anchor.isoformat()
+        return (start + timedelta(days=PERIOD_DAYS)).isoformat()
+
+    def realign_periods(self, anchor_text: str | None = None) -> None:
+        """按当前基准日期顺延重排所有期（每期周五起至两周后周四，共 14 天）。"""
+        anchor = _safe_date(anchor_text or self.base_date) or date.fromisoformat(BASE_DATE)
+        if not is_friday(anchor):
+            anchor = align_to_friday(anchor)
+        self.base_date = anchor.isoformat()
+        self.period_days = PERIOD_DAYS
+        self.periods.sort(key=lambda item: item.start_date)
+        for idx, period in enumerate(self.periods):
+            cur_start = anchor + timedelta(days=idx * PERIOD_DAYS)
+            period.start_date = cur_start.isoformat()
+            period.end_date = period_end_for_start(cur_start).isoformat()
 
 
 def get_data_dir() -> Path:
@@ -201,6 +242,7 @@ class PluginSettings:
     """插件运行选项（存 plugin_data/shiyu_plan/settings.yml）。"""
 
     room_retry_count: int = 0
+    test_mode_replay_node5: bool = False
 
 
 def _clamp_retry_count(value: object) -> int:
@@ -221,6 +263,7 @@ def load_settings(path: Path | None = None) -> PluginSettings:
     raw_count = raw.get("room_retry_count", raw.get("room3_retry_count", 0))
     return PluginSettings(
         room_retry_count=_clamp_retry_count(raw_count),
+        test_mode_replay_node5=bool(raw.get("test_mode_replay_node5", False)),
     )
 
 
@@ -230,6 +273,7 @@ def save_settings(settings: PluginSettings, path: Path | None = None) -> Path:
     file_path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "room_retry_count": _clamp_retry_count(settings.room_retry_count),
+        "test_mode_replay_node5": bool(settings.test_mode_replay_node5),
     }
     file_path.write_text(
         yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
@@ -303,9 +347,19 @@ def load_book(path: Path | None = None) -> PlanBook:
             "配队计划里有 %d 期缺少有效起始日期，已忽略：%s",
             len(periods) - len(usable), file_path,
         )
+    raw_base = str(raw.get("base_date", BASE_DATE) or BASE_DATE)
+    base_dt = _safe_date(raw_base)
+    if base_dt is None or not is_friday(base_dt):
+        raw_base = BASE_DATE
+
+    for period in usable:
+        end_dt = period.end_dt(PERIOD_DAYS)
+        if end_dt is not None:
+            period.end_date = end_dt.isoformat()
+
     return PlanBook(
-        base_date=str(raw.get("base_date", BASE_DATE) or BASE_DATE),
-        period_days=_to_int(raw.get("period_days"), PERIOD_DAYS),
+        base_date=raw_base,
+        period_days=PERIOD_DAYS,
         cycle_length=_to_int(raw.get("cycle_length"), CYCLE_LENGTH),
         periods=usable,
     )
@@ -326,17 +380,21 @@ def save_book(book: PlanBook, path: Path | None = None) -> Path:
     file_path = path or get_user_file()
     file_path.parent.mkdir(parents=True, exist_ok=True)
 
+    base_dt = _safe_date(book.base_date) or date.fromisoformat(BASE_DATE)
+    if not is_friday(base_dt):
+        base_dt = align_to_friday(base_dt)
+
     data = {
         "version": CURRENT_VERSION,
-        "base_date": book.base_date,
-        "period_days": book.period_days,
+        "base_date": base_dt.isoformat(),
+        "period_days": PERIOD_DAYS,
         "cycle_length": book.cycle_length,
         "periods": [
             {
                 "start": period.start_date,
                 "end": (
-                    period.end_dt(book.period_days).isoformat()
-                    if period.end_dt(book.period_days) is not None
+                    period.end_dt(PERIOD_DAYS).isoformat()
+                    if period.end_dt(PERIOD_DAYS) is not None
                     else period.end_date
                 ),
                 "note": period.note,
@@ -418,7 +476,7 @@ def resolve_current(
     """
     user_book = user_book if user_book is not None else load_user_book()
     default_book = default_book if default_book is not None else load_default_book()
-    day = today or date.today()
+    day = today or current_game_day()
 
     user_period = user_book.find_period(day)
     default_period = default_book.find_period(day)

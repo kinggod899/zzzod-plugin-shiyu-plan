@@ -1,80 +1,10 @@
 version: 3
-base_date: '2026-12-27'
+base_date: '2026-12-25'
 period_days: 14
 cycle_length: 4
 periods:
-- start: '2026-12-11'
-  end: '2026-12-25'
-  note: ''
-  rooms:
-  - room: 1
-    teams:
-    - agents:
-      - sunbringer
-    - agents:
-      - claret
-    - agents:
-      - yixuan
-    - agents:
-      - yeshunguang
-    - agents:
-      - starlight_billy_kid
-    - agents:
-      - kafka
-    - agents:
-      - banyue
-    - agents:
-      - phoenix
-    - agents:
-      - evelyn_chevalier
-    - agents:
-      - soldier_0_anby
-  - room: 2
-    teams:
-    - agents:
-      - phoenix
-    - agents:
-      - remielle
-    - agents:
-      - jane_doe
-    - agents:
-      - yixuan
-    - agents:
-      - burnice_white
-    - agents:
-      - aria
-    - agents:
-      - evelyn_chevalier
-    - agents:
-      - orphie
-  - room: 3
-    teams:
-    - agents:
-      - severian
-    - agents:
-      - yeshunguang
-    - agents:
-      - yixuan
-    - agents:
-      - hoshimi_miyabi
-    - agents:
-      - pyrois_wise
-    - agents:
-      - yidhari
-    - agents:
-      - promeia
-    - agents:
-      - ellen
-    - agents:
-      - evelyn_chevalier
-    - agents:
-      - cissia
-    - agents:
-      - soldier_0_anby
-    - agents:
-      - seed
-- start: '2026-12-26'
-  end: '2027-01-08'
+- start: '2026-12-25'
+  end: '2027-01-07'
   note: ''
   rooms:
   - room: 1
@@ -135,8 +65,8 @@ periods:
       - severian
     - agents:
       - pyrois_wise
-- start: '2027-01-09'
-  end: '2027-01-22'
+- start: '2027-01-08'
+  end: '2027-01-21'
   note: ''
   rooms:
   - room: 1
